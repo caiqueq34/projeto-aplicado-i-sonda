@@ -118,6 +118,21 @@ def main():
     )
     df[numericas].corr().to_csv(OUT / "correlacoes_pearson.csv", float_format="%.6f")
     outliers.to_csv(OUT / "pontos_atipicos_iqr.csv")
+    # Compare equivalent calendar quarters; avoid comparing Q4 with Q3.
+    for receita, margem, sufixo in [(GRUPO, MG, "grupo"), (BRASIL, MB, "brasil")]:
+        receita_anterior = df.groupby("trimestre")[receita].shift(1)
+        margem_anterior = df.groupby("trimestre")[margem].shift(1)
+        variacao = f"receita_{sufixo}_var_aa_pct"
+        delta = f"margem_{sufixo}_var_aa_pp"
+        df[variacao] = (df[receita] / receita_anterior - 1) * 100
+        df[delta] = df[margem] - margem_anterior
+        # The first year's comparison is undefined, not zero.
+        df[f"alerta_{sufixo}"] = pd.Series(pd.NA, index=df.index, dtype="boolean")
+        disponivel = receita_anterior.notna() & margem_anterior.notna()
+        df.loc[disponivel, f"alerta_{sufixo}"] = (
+            df.loc[disponivel, variacao].gt(0) & df.loc[disponivel, delta].lt(0)
+        )
+    df.to_csv(OUT / "indicadores_trimestrais.csv", index=False, float_format="%.6f")
     graficos(df, anual)
     print(pd.Series(quality).to_string())
     print(anual.round(2).to_string())
